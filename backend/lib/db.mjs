@@ -1,0 +1,81 @@
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+
+export const domain = (process.env.MAIL_DOMAIN || 'anixi.lol').toLowerCase()
+export const hostname = process.env.SMTP_HOSTNAME || 'mail.' + domain
+export const dataDir = process.env.DATA_DIR || './data'
+
+let connection
+
+export function database() {
+  if (connection) return connection
+
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+  const db = new DatabaseSync(join(dataDir, 'mail.sqlite'))
+  db.exec(`
+    PRAGMA busy_timeout = 5000;
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      salt TEXT NOT NULL,
+      hash TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      expires INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS expiry ON sessions(expires);
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY,
+      sender TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      body TEXT NOT NULL,
+      received INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS inbox (
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      message_id INTEGER NOT NULL REFERENCES messages(id),
+      opened INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, message_id)
+    );
+    CREATE TABLE IF NOT EXISTS files (
+      id INTEGER PRIMARY KEY,
+      message_id INTEGER NOT NULL REFERENCES messages(id),
+      name TEXT NOT NULL,
+      content BLOB NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS files_by_message ON files(message_id);
+  `)
+  connection = db
+  return db
+}
+
+export function storeMessage(recipients, mail, envelopeFrom) {
+  const db = database()
+  const sender = mail.from?.text || envelopeFrom || 'Неизвестный отправитель'
+
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const message = db.prepare(`
+      INSERT INTO messages (sender, subject, body, received) VALUES (?, ?, ?, ?)
+    `).run(sender, mail.subject?.trim() || 'Без темы', mail.text || mail.html || '', Date.now())
+
+    const deliver = db.prepare('INSERT INTO inbox (user_id, message_id) VALUES (?, ?)')
+    for (const id of recipients) deliver.run(id, message.lastInsertRowid)
+
+    const attach = db.prepare('INSERT INTO files (message_id, name, content) VALUES (?, ?, ?)')
+    for (const file of mail.attachments) {
+      const name = (file.filename || 'Вложение').replace(/[\\/\x00-\x1f\x7f]/g, '_')
+      attach.run(message.lastInsertRowid, name, file.content)
+    }
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}

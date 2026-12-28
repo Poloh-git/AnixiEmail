@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.nuxt/
+.output/
+dist/
+data/
+certs/*.pem
+.env
+.env.*
+*.log
+.DS_Store

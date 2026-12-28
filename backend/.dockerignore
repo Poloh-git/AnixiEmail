@@ -1,0 +1,6 @@
+data
+certs
+.next
+node_modules
+.env*
+*.log
