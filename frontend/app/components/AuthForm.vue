@@ -1,11 +1,12 @@
 <script setup>
-import { ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, UserRound } from '@lucide/vue'
+import { ArrowRight, Eye, EyeOff, KeyRound, LoaderCircle, LockKeyhole, UserRound } from '@lucide/vue'
 
 const props = defineProps({ domain: { type: String, required: true } })
 const emit = defineEmits(['success'])
-const register = ref(true)
+const register = ref(false)
 const name = ref('')
 const password = ref('')
+const code = ref('')
 const visible = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -17,6 +18,7 @@ function changeMode(create) {
   register.value = create
   visible.value = false
   password.value = ''
+  code.value = ''
   error.value = ''
 }
 
@@ -35,7 +37,11 @@ async function submit() {
     const session = await $fetch('/api/auth/' + action, {
       method: 'POST',
       headers: { 'X-Anixi': '1' },
-      body: { name: name.value, password: password.value }
+      body: {
+        name: name.value,
+        password: password.value,
+        code: register.value ? code.value.trim() : undefined
+      }
     })
     emit('success', session.email)
   } catch (e) {
@@ -83,6 +89,17 @@ async function submit() {
             <EyeOff v-if="visible" :size="20" />
             <Eye v-else :size="20" />
           </button>
+        </div>
+      </div>
+      <div v-if="register">
+        <label for="code">Код приглашения</label>
+        <div class="field">
+          <KeyRound :size="19" aria-hidden="true" />
+          <input
+            id="code" v-model="code" name="code" placeholder="Введите код приглашения"
+            autocomplete="off" autocapitalize="off" :spellcheck="false"
+            required :disabled="busy"
+          />
         </div>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>

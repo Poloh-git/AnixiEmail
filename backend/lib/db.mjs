@@ -24,6 +24,9 @@ export function database() {
       salt TEXT NOT NULL,
       hash TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS ledger_mailboxes (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+    );
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id),
@@ -55,12 +58,23 @@ export function database() {
   return db
 }
 
-export function storeMessage(recipients, mail, envelopeFrom) {
+// Run synchronous SQLite work only. Do all asynchronous preparation before BEGIN.
+export function transaction(work) {
   const db = database()
-  const sender = mail.from?.text || envelopeFrom || 'Неизвестный отправитель'
-
   db.exec('BEGIN IMMEDIATE')
   try {
+    const result = work(db)
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
+export function storeMessage(recipients, mail, envelopeFrom) {
+  const sender = mail.from?.text || envelopeFrom || 'Неизвестный отправитель'
+  transaction(db => {
     const message = db.prepare(`
       INSERT INTO messages (sender, subject, body, received) VALUES (?, ?, ?, ?)
     `).run(sender, mail.subject?.trim() || 'Без темы', mail.text || mail.html || '', Date.now())
@@ -73,9 +87,5 @@ export function storeMessage(recipients, mail, envelopeFrom) {
       const name = (file.filename || 'Вложение').replace(/[\\/\x00-\x1f\x7f]/g, '_')
       attach.run(message.lastInsertRowid, name, file.content)
     }
-    db.exec('COMMIT')
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
-  }
+  })
 }

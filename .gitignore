@@ -7,5 +7,6 @@ data/
 certs/*.pem
 .env
 .env.*
+/LEDGER_API.private.md
 *.log
 .DS_Store

@@ -8,6 +8,8 @@ services:
     environment:
       MAIL_DOMAIN: ${MAIL_DOMAIN:-anixi.lol}
       SMTP_HOSTNAME: ${SMTP_HOSTNAME:-mail.anixi.lol}
+      REGISTRATION_CODE: ${REGISTRATION_CODE:-}
+      LEDGER_API_TOKEN: ${LEDGER_API_TOKEN:-}
     volumes:
       - mail-data:/app/data
       - ./certs:/app/certs:ro
