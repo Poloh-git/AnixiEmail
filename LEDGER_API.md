@@ -1,6 +1,6 @@
 # AnixiEmail для ledger.anixi.lol
 
-Этот API вызывается с сервера Ledger. Он позволяет создавать ящики `@anixi.lol`, получать входящие и скачивать вложения. Для доступа ко всем ящикам, созданным через этот API, используется один токен. Личные ящики, включая зарегистрированные по приглашению, доступны только через обычный вход.
+Этот API вызывается с сервера Ledger. Он позволяет создавать ящики `@anixi.lol`, отправлять письма, получать входящие и скачивать вложения. Для доступа ко всем ящикам, созданным через этот API, используется один токен. Личные ящики, включая зарегистрированные по приглашению, доступны только через обычный вход.
 
 ## Подключение
 
@@ -27,6 +27,34 @@ LEDGER_API_TOKEN=<значение LEDGER_API_TOKEN из .env AnixiEmail>
 | GET | `/mailboxes/{mailboxId}/messages` | 200, список входящих |
 | GET | `/mailboxes/{mailboxId}/messages/{messageId}` | 200, письмо с текстом и описаниями вложений |
 | GET | `/mailboxes/{mailboxId}/files/{fileId}` | 200, бинарный файл |
+| POST | `/mailboxes/{mailboxId}/outbox` | 202, внешнее письмо в очереди, или 201 при внутренней доставке |
+| GET | `/mailboxes/{mailboxId}/outbox` | 200, исходящие с текущими статусами |
+| GET | `/mailboxes/{mailboxId}/outbox/{id}` | 200, текст и статус исходящего письма |
+
+### Отправить письмо
+
+Перед отправкой проверьте права пользователя Ledger на ящик. Отправитель определяется сервером по `mailboxId`. Передавайте POST на `/mailboxes/17/outbox` с одним получателем и текстом.
+
+```json
+{
+  "to": "recipient@example.org",
+  "subject": "Счёт за заказ",
+  "body": "Добрый день! Ваш заказ готов.",
+  "requestId": "order-1042-ready"
+}
+```
+
+Поле `subject` необязательно, до 250 символов в одну строку. Текст `body` обязателен, до 100 000 символов. Лимит составляет 30 писем за минуту на ящик. Для защиты от повторов сохраняйте уникальный `requestId` на стороне Ledger до запроса. Допустимы 1–100 латинских букв, цифр, дефисов и подчёркиваний. При тайм-ауте повторите тот же POST с тем же `requestId`. Ответ 200 вернёт ранее созданную запись. Без `requestId` каждый POST создаёт новое письмо.
+
+Пример HTTP 202 для внешнего адреса.
+
+```json
+{ "id": 9, "to": "recipient@example.org", "subject": "Счёт за заказ", "created": 1798484400000, "sent": null, "status": "queued", "error": null }
+```
+
+Проверяйте `GET /mailboxes/17/outbox/9`. Ответ содержит те же поля и `body`. Значения времени указаны в миллисекундах Unix. `queued` означает ожидание, `sending` — выполняющуюся отправку, `sent` — приём письма SMTP-сервером или локальную доставку. В статусе `failed` причина находится в `error`. Для `queued` с ошибкой повтор уже запланирован. При автоматическом опросе используйте GET.
+
+Список `GET /mailboxes/17/outbox` возвращает `{email, messages, more}` с полем `preview`, по 30 писем, новые сверху. Для следующей страницы передайте `?before=9` с ID последнего полученного исходящего. ID входящих и исходящих независимы.
 
 ### Создать ящик
 
@@ -174,6 +202,16 @@ export async function listMessages(id, params = {}) {
   return response.json()
 }
 
+export async function sendMessage(id, { to, subject, body, requestId }) {
+  const response = await request(mailboxPath(id) + '/outbox', { to, subject, body, requestId })
+  return response.json()
+}
+
+export async function readOutgoing(id, outgoingId) {
+  const response = await request(mailboxPath(id) + '/outbox/' + positiveId(outgoingId))
+  return response.json()
+}
+
 export async function readMessage(id, messageId) {
   const response = await request(mailboxPath(id) + '/messages/' + positiveId(messageId))
   return response.json()
@@ -221,6 +259,8 @@ const inbox = await listMessages(mailbox.id, { limit: 10 })
 | 404 | `NOT_FOUND` | Проверить ID и принадлежность ящика, письма или файла. |
 | 405, 415 | `METHOD_NOT_ALLOWED`, `JSON_REQUIRED` | Проверить HTTP-метод и Content-Type. |
 | 409 | `EMAIL_TAKEN` | Проверить результат предыдущего запроса или выбрать другое имя. |
+| 400, 409 | `INVALID_MESSAGE`, `REQUEST_CONFLICT` | Проверить поля письма и соответствие ранее переданному requestId. |
+| 429 | `SEND_LIMIT` | Повторить отправку через минуту. |
 | 413 | Превышен размер запроса | Уменьшить партию или тело запроса. |
 | 500, 503 | `INTERNAL_ERROR`, `API_DISABLED` | Проверить журнал бэкенда и разные значения секретов на почтовом сервере. |
 

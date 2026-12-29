@@ -53,6 +53,25 @@ export function database() {
       content BLOB NOT NULL
     );
     CREATE INDEX IF NOT EXISTS files_by_message ON files(message_id);
+    CREATE TABLE IF NOT EXISTS outbox (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      request_id TEXT NOT NULL,
+      message_id TEXT NOT NULL UNIQUE,
+      recipient TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created INTEGER NOT NULL,
+      sent INTEGER,
+      status TEXT NOT NULL CHECK (status IN ('queued', 'sending', 'sent', 'failed')),
+      error TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      next_try INTEGER NOT NULL,
+      UNIQUE (user_id, request_id)
+    );
+    CREATE INDEX IF NOT EXISTS outbox_owner ON outbox(user_id, id);
+    CREATE INDEX IF NOT EXISTS outbox_rate ON outbox(user_id, created);
+    CREATE INDEX IF NOT EXISTS outbox_queue ON outbox(status, next_try);
   `)
   connection = db
   return db
@@ -72,20 +91,23 @@ export function transaction(work) {
   }
 }
 
+export function deliverToInbox(db, recipients, sender, subject, body) {
+  const message = db.prepare(`
+    INSERT INTO messages (sender, subject, body, received) VALUES (?, ?, ?, ?)
+  `).run(sender, subject?.trim() || 'Без темы', body, Date.now())
+  const deliver = db.prepare('INSERT INTO inbox (user_id, message_id) VALUES (?, ?)')
+  for (const id of recipients) deliver.run(id, message.lastInsertRowid)
+  return message.lastInsertRowid
+}
+
 export function storeMessage(recipients, mail, envelopeFrom) {
   const sender = mail.from?.text || envelopeFrom || 'Неизвестный отправитель'
   transaction(db => {
-    const message = db.prepare(`
-      INSERT INTO messages (sender, subject, body, received) VALUES (?, ?, ?, ?)
-    `).run(sender, mail.subject?.trim() || 'Без темы', mail.text || mail.html || '', Date.now())
-
-    const deliver = db.prepare('INSERT INTO inbox (user_id, message_id) VALUES (?, ?)')
-    for (const id of recipients) deliver.run(id, message.lastInsertRowid)
-
+    const id = deliverToInbox(db, recipients, sender, mail.subject, mail.text || mail.html || '')
     const attach = db.prepare('INSERT INTO files (message_id, name, content) VALUES (?, ?, ?)')
     for (const file of mail.attachments) {
       const name = (file.filename || 'Вложение').replace(/[\\/\x00-\x1f\x7f]/g, '_')
-      attach.run(message.lastInsertRowid, name, file.content)
+      attach.run(id, name, file.content)
     }
   })
 }

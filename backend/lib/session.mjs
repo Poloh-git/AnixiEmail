@@ -31,10 +31,13 @@ export function setSession(req, res, userId) {
     `anixi=${token}; Path=/; Max-Age=${userId ? lifetime : 0}; HttpOnly; SameSite=Lax${local ? '' : '; Secure'}`)
 }
 
-export function inboxRoute(handler) {
+export function inboxRoute(handler, methods = ['GET']) {
   return (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store')
-    if (req.method !== 'GET') return res.status(405).end()
+    if (!methods.includes(req.method)) return res.status(405).end()
+    if (req.method === 'POST' && (req.headers['x-anixi'] !== '1' || !req.headers['content-type']?.startsWith('application/json'))) {
+      return res.status(403).end()
+    }
     const user = currentUser(req)
     if (!user) return res.status(401).json({ error: 'Войдите в почту' })
     return handler(req, res, user)

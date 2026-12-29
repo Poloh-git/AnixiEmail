@@ -10,6 +10,10 @@ services:
       SMTP_HOSTNAME: ${SMTP_HOSTNAME:-mail.anixi.lol}
       REGISTRATION_CODE: ${REGISTRATION_CODE:-}
       LEDGER_API_TOKEN: ${LEDGER_API_TOKEN:-}
+      SMTP_RELAY_HOST: ${SMTP_RELAY_HOST:-}
+      SMTP_RELAY_PORT: ${SMTP_RELAY_PORT:-587}
+      SMTP_RELAY_USER: ${SMTP_RELAY_USER:-}
+      SMTP_RELAY_PASSWORD: ${SMTP_RELAY_PASSWORD:-}
     volumes:
       - mail-data:/app/data
       - ./certs:/app/certs:ro

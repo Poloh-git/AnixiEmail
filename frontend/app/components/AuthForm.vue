@@ -1,7 +1,10 @@
 <script setup>
 import { ArrowRight, Eye, EyeOff, KeyRound, LoaderCircle, LockKeyhole, UserRound } from '@lucide/vue'
 
-const props = defineProps({ domain: { type: String, required: true } })
+const props = defineProps({
+  domain: { type: String, required: true },
+  registrationOpen: { type: Boolean, required: true }
+})
 const emit = defineEmits(['success'])
 const register = ref(false)
 const name = ref('')
@@ -62,7 +65,10 @@ async function submit() {
       <button :disabled="busy" :aria-pressed="register" @click="changeMode(true)">Регистрация</button>
     </div>
 
-    <form @submit.prevent="submit" @input="error = ''">
+    <p v-if="register && !registrationOpen" class="closed" role="status">
+      Регистрация закрыта. Администратору нужно включить регистрацию по приглашению на сервере.
+    </p>
+    <form v-else @submit.prevent="submit" @input="error = ''">
       <div>
         <label for="name">Имя ящика</label>
         <div class="field">
@@ -143,6 +149,7 @@ async function submit() {
 
 .modes button:hover { color: var(--blue); }
 form { display: grid; gap: 20px; }
+.closed { line-height: 1.55; color: var(--muted); }
 
 label {
   display: block;

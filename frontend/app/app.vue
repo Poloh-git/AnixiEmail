@@ -3,6 +3,7 @@ import { LoaderCircle } from '@lucide/vue'
 
 const address = ref('')
 const domain = ref('')
+const registrationOpen = ref(true)
 const error = ref('')
 const pending = ref(true)
 
@@ -13,6 +14,7 @@ async function getSession() {
     const session = await $fetch('/api/auth/session')
     address.value = session.email
     domain.value = session.domain
+    registrationOpen.value = session.registrationOpen !== false
   } catch {
     error.value = 'Не удалось подключиться к почте'
   } finally {
@@ -33,6 +35,6 @@ onMounted(getSession)
       </template>
     </div>
     <Mailbox v-else-if="address" :email="address" @session-change="getSession" />
-    <AuthForm v-else :domain="domain" @success="address = $event" />
+    <AuthForm v-else :domain="domain" :registration-open="registrationOpen" @success="address = $event" />
   </main>
 </template>

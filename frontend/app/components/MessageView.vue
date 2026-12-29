@@ -7,12 +7,16 @@ const parts = computed(() => props.message.body.split(/(https?:\/\/[^\s<>"\]]+)/
 
 <template>
   <article>
-    <h1>{{ message.subject }}</h1>
+    <h1>{{ message.subject || 'Без темы' }}</h1>
     <div class="meta">
-      <span>{{ message.sender }}</span>
-      <time>{{ new Date(message.received).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }) }}</time>
+      <span>{{ message.to ? 'Кому · ' + message.to : message.sender }}</span>
+      <time>{{ new Date(message.received ?? message.created).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }) }}</time>
     </div>
-    <div v-if="message.files.length" class="attachments">
+    <div v-if="message.status" class="meta" role="status">
+      <DeliveryStatus :message="message" />
+      <span v-if="message.error">{{ message.error }}{{ message.status === 'queued' ? '. Повторим автоматически.' : '' }}</span>
+    </div>
+    <div v-if="message.files?.length" class="attachments">
       <a v-for="file in message.files" :key="file.id" :href="'/api/files/' + file.id" download>
         <Paperclip :size="16" />
         <span>{{ file.name }}</span>

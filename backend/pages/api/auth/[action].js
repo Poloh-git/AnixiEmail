@@ -8,7 +8,11 @@ export default async function auth(req, res) {
   res.setHeader('Cache-Control', 'private, no-store')
   const { action } = req.query
   if (action === 'session' && req.method === 'GET') {
-    return res.json({ domain, email: currentUser(req)?.email || null })
+    return res.json({
+      domain,
+      email: currentUser(req)?.email || null,
+      registrationOpen: Boolean(process.env.REGISTRATION_CODE?.trim())
+    })
   }
   if (req.method !== 'POST') return res.status(405).end()
   if (req.headers['x-anixi'] !== '1' || !req.headers['content-type']?.startsWith('application/json')) {

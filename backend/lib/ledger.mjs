@@ -54,18 +54,17 @@ export function integer(value, min = 1, max = Number.MAX_SAFE_INTEGER) {
   return num
 }
 
-export function ledgerInbox(handler) {
-  return ledgerRoute({
-    GET(req, res) {
-      const id = integer(req.query.mailboxId)
-      const mailbox = database().prepare(`
-        SELECT users.id, email FROM users JOIN ledger_mailboxes ON users.id = user_id
-        WHERE user_id = ?
-      `).get(id)
-      if (!mailbox) throw new LedgerError(404, 'NOT_FOUND', 'Ящик не найден')
-      return handler(req, res, mailbox)
-    }
-  })
+export function ledgerInbox(handler, methods = ['GET']) {
+  function withMailbox(req, res) {
+    const id = integer(req.query.mailboxId)
+    const mailbox = database().prepare(`
+      SELECT users.id, email FROM users JOIN ledger_mailboxes ON users.id = user_id
+      WHERE user_id = ?
+    `).get(id)
+    if (!mailbox) throw new LedgerError(404, 'NOT_FOUND', 'Ящик не найден')
+    return handler(req, res, mailbox)
+  }
+  return ledgerRoute(Object.fromEntries(methods.map(method => [method, withMailbox])))
 }
 
 export async function createMailboxes(entries) {
